@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #f3f8f4;
+  --color-brand-100: #e2efe6;
+  --color-brand-200: #c5dfce;
+  --color-brand-300: #9bc7ab;
+  --color-brand-400: #66a87f;
+  --color-brand-500: #378a59;
+  --color-brand-600: #1f7049;
+  --color-brand-700: #185a3b;
+  --color-brand-800: #134630;
+  --color-brand-900: #0e3323;
+
+  --color-paper: #faf8f3;
+  --color-surface: #ffffff;
+  --color-ink: #17211b;
+  --color-muted: #5b6a61;
+  --color-line: #e6e8e2;
+
+  --color-warn: #a85a12;
+  --color-warn-soft: #fdf3e3;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-info: #1d5c8f;
+  --color-info-soft: #eaf2f9;
+
+  --radius-card: 1.25rem;
+  --shadow-soft: 0 1px 2px rgb(23 33 27 / 0.04), 0 10px 30px -16px rgb(23 33 27 / 0.18);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-paper);
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  /* Accessibility: the whole app scales from the root size. */
+  html[data-text="large"] {
+    font-size: 19px;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-paper);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand-500);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: var(--color-brand-200);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Small, safe markdown rendering for AI answers. */
+.prose-health {
+  line-height: 1.65;
+}
+.prose-health > * + * {
+  margin-top: 0.65em;
+}
+.prose-health h3 {
+  font-size: 1.05em;
+  font-weight: 700;
+  margin-top: 1em;
+}
+.prose-health h4 {
+  font-size: 1em;
+  font-weight: 700;
+  margin-top: 0.9em;
+}
+.prose-health ul,
+.prose-health ol {
+  padding-left: 1.25em;
+}
+.prose-health ul {
+  list-style: disc;
+}
+.prose-health ol {
+  list-style: decimal;
+}
+.prose-health li + li {
+  margin-top: 0.25em;
+}
+.prose-health strong {
+  font-weight: 700;
+}
+.prose-health code {
+  background: var(--color-brand-50);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .print-plain {
+    box-shadow: none !important;
+    border: none !important;
+  }
+}

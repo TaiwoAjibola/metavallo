@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { backend, type Backend, type Session, type Table } from '../lib/backend'
+import { backend, isDemoMode, resetDemoData, setBackendDemo, type Backend, type Session, type Table } from '../lib/backend'
+import { seedSampleFamily } from '../lib/seed'
 import type {
   Appointment,
   Caregiver,
@@ -58,6 +59,9 @@ interface AppContextValue {
   data: Collections
   activeData: Collections
   backend: Backend
+  demoMode: boolean
+  enterDemo: () => Promise<void>
+  exitDemo: () => Promise<void>
   refresh: () => Promise<void>
   add: <T>(table: Table, row: Record<string, unknown>) => Promise<T>
   update: <T>(table: Table, id: string, patch: Record<string, unknown>) => Promise<T>
@@ -84,6 +88,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // an empty account before the first refresh finishes.
   const [loading, setLoading] = useState(true)
   const [session, setSession] = useState<Session | null>(null)
+  const [demoMode, setDemoMode] = useState(() => isDemoMode())
   const [profiles, setProfiles] = useState<HealthProfile[]>([])
   const [activeId, setActiveId] = useState<string | null>(() => {
     try {
@@ -135,6 +140,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       mounted = false
       unsubscribe()
     }
+  }, [demoMode])
+
+  const enterDemo = useCallback(async () => {
+    await resetDemoData()
+    setBackendDemo(true)
+    const result = await backend.auth.signUp({ name: 'Sample' })
+    if (!result.session) throw new Error('Could not start the sample view.')
+    await seedSampleFamily(result.session.accountId)
+    setActiveId(null)
+    setSession(result.session)
+    setDemoMode(true)
+    setReady(true)
+    toast('Exploring with sample data. Nothing is saved to your account.', 'success')
+  }, [toast])
+
+  const exitDemo = useCallback(async () => {
+    await resetDemoData()
+    setBackendDemo(false)
+    setDemoMode(false)
+    setSession(null)
+    setProfiles([])
+    setData(emptyCollections)
+    setActiveId(null)
+    setReady(true)
   }, [])
 
   const setActive = useCallback((id: string) => {
@@ -259,6 +288,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       data,
       activeData,
       backend,
+      demoMode,
+      enterDemo,
+      exitDemo,
       refresh,
       add,
       update,
@@ -268,7 +300,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toasts,
       toast,
     }),
-    [ready, loading, session, profiles, active, setActive, data, activeData, refresh, add, update, remove, prefs, setPref, toasts, toast],
+    [ready, loading, session, profiles, active, setActive, data, activeData, demoMode, enterDemo, exitDemo, refresh, add, update, remove, prefs, setPref, toasts, toast],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

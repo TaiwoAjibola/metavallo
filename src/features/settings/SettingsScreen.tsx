@@ -68,7 +68,7 @@ function SettingRow({
 }
 
 export function SettingsScreen() {
-  const { session, prefs, setPref, backend, profiles, toast } = useApp()
+  const { session, prefs, setPref, backend, profiles, toast, demoMode, exitDemo } = useApp()
   const [exporting, setExporting] = useState(false)
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(false)
@@ -121,6 +121,10 @@ export function SettingsScreen() {
 
   const reset = async () => {
     if (!window.confirm('Delete all Metavallo data stored on this device? This cannot be undone.')) return
+    if (demoMode) {
+      await exitDemo()
+      return
+    }
     await backend.auth.signOut()
     await resetLocalData()
     window.location.href = '/'
@@ -141,8 +145,14 @@ export function SettingsScreen() {
             {backend.mode === 'cloud' ? <><Cloud size={11} aria-hidden="true" /> Cloud</> : <><HardDrive size={11} aria-hidden="true" /> On device</>}
           </Badge>
         </div>
-        <Button variant="secondary" size="sm" className="mt-4" onClick={() => void backend.auth.signOut()} icon={<LogOut size={15} />}>
-          Sign out
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mt-4"
+          onClick={() => void (demoMode ? exitDemo() : backend.auth.signOut())}
+          icon={<LogOut size={15} />}
+        >
+          {demoMode ? 'Exit demo' : 'Sign out'}
         </Button>
       </Card>
 

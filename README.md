@@ -57,7 +57,7 @@ cp .env.example .env.local   # then fill in what you have
 npm run dev
 ```
 
-Without Supabase keys the app runs **local-first**: everything is stored on the device (IndexedDB for files, localStorage for records), so you can explore it immediately. Use **Explore with sample data** on the welcome screen to see a full fictional family.
+Without Supabase keys the app runs **local-first**: everything is stored on the device (IndexedDB for files, localStorage for records), so you can explore it immediately. Use **Explore with sample data** on the welcome screen to open a full fictional family in an isolated local demo — no account or email confirmation needed.
 
 ### Configure the AI
 

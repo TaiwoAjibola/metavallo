@@ -5,6 +5,7 @@ import {
   HeartPulse,
   Home,
   Info,
+  LogOut,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react'
 import { Logo } from './Logo'
 import { ProfileSwitcher } from './ProfileSwitcher'
-import { Avatar } from './ui'
+import { Avatar, Button } from './ui'
 import { useApp } from '../context/AppContext'
 import { cn } from '../lib/utils'
 import { Link } from 'react-router-dom'
@@ -56,7 +57,7 @@ function Toasts() {
 }
 
 export function AppShell() {
-  const { active } = useApp()
+  const { active, demoMode, exitDemo } = useApp()
 
   return (
     <div className="min-h-dvh">
@@ -141,6 +142,17 @@ export function AppShell() {
 
       <main id="main" className="md:pl-[264px] print:pl-0">
         <div className="mx-auto w-full max-w-5xl px-4 pb-28 pt-5 md:px-8 md:pb-14 md:pt-9 print:p-0">
+          {demoMode && (
+            <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-[0.82rem] text-brand-800">
+              <span className="flex items-center gap-2">
+                <Sparkles size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
+                You're exploring sample data. Nothing here is saved to your account.
+              </span>
+              <Button size="sm" variant="secondary" onClick={() => void exitDemo()} icon={<LogOut size={14} />}>
+                Exit demo
+              </Button>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

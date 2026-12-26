@@ -59,212 +59,222 @@ export interface Backend {
   removeFile(path: string): Promise<void>
 }
 
-const LS_SESSION = 'mv.session'
-const dataKey = (table: Table) => `mv.data.${table}`
-
 /* ------------------------------------------------------------------ */
 /* Local-first backend (IndexedDB for files, localStorage for records) */
 /* ------------------------------------------------------------------ */
 
-function readRows<T>(table: Table): T[] {
-  try {
-    const raw = localStorage.getItem(dataKey(table))
-    return raw ? (JSON.parse(raw) as T[]) : []
-  } catch {
-    return []
-  }
-}
-
-function writeRows<T>(table: Table, rows: T[]) {
-  localStorage.setItem(dataKey(table), JSON.stringify(rows))
-}
-
-function openFilesDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('metavallo-files', 1)
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains('files')) req.result.createObjectStore('files')
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-}
-
-async function putFile(path: string, blob: Blob): Promise<void> {
-  const db = await openFilesDb()
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction('files', 'readwrite')
-    tx.objectStore('files').put(blob, path)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
-  db.close()
-}
-
-async function getFile(path: string): Promise<Blob | undefined> {
-  const db = await openFilesDb()
-  const blob = await new Promise<Blob | undefined>((resolve, reject) => {
-    const tx = db.transaction('files', 'readonly')
-    const req = tx.objectStore('files').get(path)
-    req.onsuccess = () => resolve(req.result as Blob | undefined)
-    req.onerror = () => reject(req.error)
-  })
-  db.close()
-  return blob
-}
-
-const urlCache = new Map<string, string>()
-const localAuthListeners = new Set<(session: Session | null) => void>()
-const LS_ACCOUNT = 'mv.account'
-
-function readLocalSession(): Session | null {
-  try {
-    const raw = localStorage.getItem(LS_SESSION)
-    return raw ? (JSON.parse(raw) as Session) : null
-  } catch {
-    return null
-  }
-}
-
 /**
- * On a device there is one stable local account, so profiles survive signing
- * out and back in. Cloud mode uses real Supabase accounts instead.
+ * Each local backend owns its own storage namespace, so the sample-data demo
+ * can never read or overwrite a person's real local account data.
  */
-function localAccount(name: string): Session {
-  try {
-    const raw = localStorage.getItem(LS_ACCOUNT)
-    if (raw) {
-      const existing = JSON.parse(raw) as Session
-      if (name.trim() && name.trim() !== existing.name) {
-        const updated = { ...existing, name: name.trim() }
-        localStorage.setItem(LS_ACCOUNT, JSON.stringify(updated))
-        return updated
-      }
-      return existing
+function createLocalBackend(prefix: string): { backend: Backend; reset: () => Promise<void> } {
+  const LS_SESSION = `${prefix}.session`
+  const LS_ACCOUNT = `${prefix}.account`
+  const DB_NAME = `${prefix}-files`
+  const dataKey = (table: Table) => `${prefix}.data.${table}`
+  const urlCache = new Map<string, string>()
+  const authListeners = new Set<(session: Session | null) => void>()
+
+  function readRows<T>(table: Table): T[] {
+    try {
+      const raw = localStorage.getItem(dataKey(table))
+      return raw ? (JSON.parse(raw) as T[]) : []
+    } catch {
+      return []
     }
-  } catch {
-    /* fall through */
   }
-  const created: Session = { accountId: uid(), name: name.trim() || 'You' }
-  localStorage.setItem(LS_ACCOUNT, JSON.stringify(created))
-  return created
-}
 
-function writeLocalSession(session: Session | null) {
-  if (session) localStorage.setItem(LS_SESSION, JSON.stringify(session))
-  else localStorage.removeItem(LS_SESSION)
-  localAuthListeners.forEach((listener) => listener(session))
-}
+  function writeRows<T>(table: Table, rows: T[]) {
+    localStorage.setItem(dataKey(table), JSON.stringify(rows))
+  }
 
-const localBackend: Backend = {
-  mode: 'local',
-  auth: {
-    async getSession() {
-      return readLocalSession()
-    },
-    subscribe(cb) {
-      localAuthListeners.add(cb)
-      return () => localAuthListeners.delete(cb)
-    },
-    async signUp({ name }) {
-      const session = localAccount(name)
-      writeLocalSession(session)
-      return { session }
-    },
-    async signIn({ name }) {
-      const session = localAccount(name ?? '')
-      writeLocalSession(session)
-      return session
-    },
-    async signOut() {
-      writeLocalSession(null)
-    },
-  },
-  async list<T>(table: Table, filter: Record<string, unknown> = {}, opts: { order?: string; ascending?: boolean } = {}) {
-    const rows = readRows<T & Record<string, unknown>>(table).filter((row) =>
-      Object.entries(filter).every(([key, value]) => row[key] === value),
-    )
-    const order = opts.order ?? 'created_at'
-    rows.sort((a, b) => {
-      const av = String(a[order] ?? '')
-      const bv = String(b[order] ?? '')
-      return opts.ascending ? av.localeCompare(bv) : bv.localeCompare(av)
+  function openFilesDb(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1)
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('files')) req.result.createObjectStore('files')
+      }
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
     })
-    return rows as T[]
-  },
-  async insert<T>(table: Table, row: Record<string, unknown>) {
-    const rows = readRows<Record<string, unknown>>(table)
-    const created = {
-      ...row,
-      id: row.id ?? uid(),
-      created_at: row.created_at ?? new Date().toISOString(),
-    }
-    rows.push(created)
-    writeRows(table, rows)
-    return created as T
-  },
-  async update<T>(table: Table, id: string, patch: Record<string, unknown>) {
-    const rows = readRows<Record<string, unknown>>(table)
-    const index = rows.findIndex((row) => row.id === id)
-    if (index === -1) throw new Error('That item could not be found.')
-    rows[index] = { ...rows[index], ...patch }
-    writeRows(table, rows)
-    return rows[index] as T
-  },
-  async remove(table: Table, id: string) {
-    writeRows(
-      table,
-      readRows<Record<string, unknown>>(table).filter((row) => row.id !== id),
-    )
-  },
-  async upload(profileId: string, file: File) {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '-')
-    const path = `${profileId}/${uid()}-${safeName}`
-    await putFile(path, file)
-    return { path, name: file.name, mime: file.type || 'application/octet-stream', size: file.size }
-  },
-  async fileUrl(path: string) {
-    const cached = urlCache.get(path)
-    if (cached) return cached
-    const blob = await getFile(path)
-    if (!blob) throw new Error('That file is no longer available on this device.')
-    const url = URL.createObjectURL(blob)
-    urlCache.set(path, url)
-    return url
-  },
-  async removeFile(path: string) {
+  }
+
+  async function putFile(path: string, blob: Blob): Promise<void> {
     const db = await openFilesDb()
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('files', 'readwrite')
-      tx.objectStore('files').delete(path)
+      tx.objectStore('files').put(blob, path)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
     })
     db.close()
-    const cached = urlCache.get(path)
-    if (cached) {
-      URL.revokeObjectURL(cached)
-      urlCache.delete(path)
+  }
+
+  async function getFile(path: string): Promise<Blob | undefined> {
+    const db = await openFilesDb()
+    const blob = await new Promise<Blob | undefined>((resolve, reject) => {
+      const tx = db.transaction('files', 'readonly')
+      const req = tx.objectStore('files').get(path)
+      req.onsuccess = () => resolve(req.result as Blob | undefined)
+      req.onerror = () => reject(req.error)
+    })
+    db.close()
+    return blob
+  }
+
+  function readLocalSession(): Session | null {
+    try {
+      const raw = localStorage.getItem(LS_SESSION)
+      return raw ? (JSON.parse(raw) as Session) : null
+    } catch {
+      return null
     }
-  },
+  }
+
+  /** One stable local account per namespace, so profiles survive sign out. */
+  function localAccount(name: string): Session {
+    try {
+      const raw = localStorage.getItem(LS_ACCOUNT)
+      if (raw) {
+        const existing = JSON.parse(raw) as Session
+        if (name.trim() && name.trim() !== existing.name) {
+          const updated = { ...existing, name: name.trim() }
+          localStorage.setItem(LS_ACCOUNT, JSON.stringify(updated))
+          return updated
+        }
+        return existing
+      }
+    } catch {
+      /* fall through */
+    }
+    const created: Session = { accountId: uid(), name: name.trim() || 'You' }
+    localStorage.setItem(LS_ACCOUNT, JSON.stringify(created))
+    return created
+  }
+
+  function writeLocalSession(session: Session | null) {
+    if (session) localStorage.setItem(LS_SESSION, JSON.stringify(session))
+    else localStorage.removeItem(LS_SESSION)
+    authListeners.forEach((listener) => listener(session))
+  }
+
+  const backend: Backend = {
+    mode: 'local',
+    auth: {
+      async getSession() {
+        return readLocalSession()
+      },
+      subscribe(cb) {
+        authListeners.add(cb)
+        return () => authListeners.delete(cb)
+      },
+      async signUp({ name }) {
+        const session = localAccount(name)
+        writeLocalSession(session)
+        return { session }
+      },
+      async signIn({ name }) {
+        const session = localAccount(name ?? '')
+        writeLocalSession(session)
+        return session
+      },
+      async signOut() {
+        writeLocalSession(null)
+      },
+    },
+    async list<T>(table: Table, filter: Record<string, unknown> = {}, opts: { order?: string; ascending?: boolean } = {}) {
+      const rows = readRows<T & Record<string, unknown>>(table).filter((row) =>
+        Object.entries(filter).every(([key, value]) => row[key] === value),
+      )
+      const order = opts.order ?? 'created_at'
+      rows.sort((a, b) => {
+        const av = String(a[order] ?? '')
+        const bv = String(b[order] ?? '')
+        return opts.ascending ? av.localeCompare(bv) : bv.localeCompare(av)
+      })
+      return rows as T[]
+    },
+    async insert<T>(table: Table, row: Record<string, unknown>) {
+      const rows = readRows<Record<string, unknown>>(table)
+      const created = {
+        ...row,
+        id: row.id ?? uid(),
+        created_at: row.created_at ?? new Date().toISOString(),
+      }
+      rows.push(created)
+      writeRows(table, rows)
+      return created as T
+    },
+    async update<T>(table: Table, id: string, patch: Record<string, unknown>) {
+      const rows = readRows<Record<string, unknown>>(table)
+      const index = rows.findIndex((row) => row.id === id)
+      if (index === -1) throw new Error('That item could not be found.')
+      rows[index] = { ...rows[index], ...patch }
+      writeRows(table, rows)
+      return rows[index] as T
+    },
+    async remove(table: Table, id: string) {
+      writeRows(
+        table,
+        readRows<Record<string, unknown>>(table).filter((row) => row.id !== id),
+      )
+    },
+    async upload(profileId: string, file: File) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '-')
+      const path = `${profileId}/${uid()}-${safeName}`
+      await putFile(path, file)
+      return { path, name: file.name, mime: file.type || 'application/octet-stream', size: file.size }
+    },
+    async fileUrl(path: string) {
+      const cached = urlCache.get(path)
+      if (cached) return cached
+      const blob = await getFile(path)
+      if (!blob) throw new Error('That file is no longer available on this device.')
+      const url = URL.createObjectURL(blob)
+      urlCache.set(path, url)
+      return url
+    },
+    async removeFile(path: string) {
+      const db = await openFilesDb()
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite')
+        tx.objectStore('files').delete(path)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+      })
+      db.close()
+      const cached = urlCache.get(path)
+      if (cached) {
+        URL.revokeObjectURL(cached)
+        urlCache.delete(path)
+      }
+    },
+  }
+
+  async function reset() {
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (key && (key.startsWith(`${prefix}.`) || key.startsWith('metavallo'))) keys.push(key)
+    }
+    keys.forEach((key) => localStorage.removeItem(key))
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.deleteDatabase(DB_NAME)
+      req.onsuccess = () => resolve()
+      req.onerror = () => resolve()
+      req.onblocked = () => resolve()
+    })
+    urlCache.clear()
+  }
+
+  return { backend, reset }
 }
 
-/** Clears everything Metavallo stored on this device. Used by Settings. */
-export async function resetLocalData() {
-  const keys: string[] = []
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i)
-    if (key && (key.startsWith('mv.') || key.startsWith('metavallo'))) keys.push(key)
-  }
-  keys.forEach((key) => localStorage.removeItem(key))
-  await new Promise<void>((resolve) => {
-    const req = indexedDB.deleteDatabase('metavallo-files')
-    req.onsuccess = () => resolve()
-    req.onerror = () => resolve()
-    req.onblocked = () => resolve()
-  })
-  urlCache.clear()
-}
+const local = createLocalBackend('mv')
+const demo = createLocalBackend('mv.demo')
+const localBackend = local.backend
+export const resetLocalData = local.reset
+export const resetDemoData = demo.reset
 
 /* ------------------------------------------------------------------ */
 /* Supabase backend (auth + Postgres + private storage)                 */
@@ -373,5 +383,49 @@ const supabaseBackend: Backend = {
   },
 }
 
-export const backend: Backend = isSupabaseConfigured ? supabaseBackend : localBackend
+const defaultBackend: Backend = isSupabaseConfigured ? supabaseBackend : localBackend
+const DEMO_FLAG = 'mv.demo.active'
+
+export function isDemoMode(): boolean {
+  try {
+    return localStorage.getItem(DEMO_FLAG) === '1'
+  } catch {
+    return false
+  }
+}
+
+let activeBackend: Backend = isDemoMode() ? demo.backend : defaultBackend
+
+/** Switches the whole app between the real backend and the isolated demo. */
+export function setBackendDemo(enabled: boolean) {
+  activeBackend = enabled ? demo.backend : defaultBackend
+  try {
+    if (enabled) localStorage.setItem(DEMO_FLAG, '1')
+    else localStorage.removeItem(DEMO_FLAG)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Stable proxy so all callers (including seed.ts) follow the active backend. */
+export const backend: Backend = {
+  get mode() {
+    return activeBackend.mode
+  },
+  auth: {
+    getSession: () => activeBackend.auth.getSession(),
+    subscribe: (cb) => activeBackend.auth.subscribe(cb),
+    signUp: (input) => activeBackend.auth.signUp(input),
+    signIn: (input) => activeBackend.auth.signIn(input),
+    signOut: () => activeBackend.auth.signOut(),
+  },
+  list: (...args) => activeBackend.list(...args),
+  insert: (...args) => activeBackend.insert(...args),
+  update: (...args) => activeBackend.update(...args),
+  remove: (...args) => activeBackend.remove(...args),
+  upload: (...args) => activeBackend.upload(...args),
+  fileUrl: (...args) => activeBackend.fileUrl(...args),
+  removeFile: (...args) => activeBackend.removeFile(...args),
+}
+
 export const isCloud = backend.mode === 'cloud'

@@ -1,11 +1,19 @@
 import { useState } from 'react'
-import { ArrowRight, Eye, EyeOff, HeartPulse, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { ArrowRight, ClipboardCheck, Eye, EyeOff, HeartPulse, Home, ShieldCheck, Sparkles, Users } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Logo, LogoMark } from '../../components/Logo'
 import { Button, Field, Input } from '../../components/ui'
 
+const PREVIEW = [
+  { icon: Home, label: 'Home', text: 'Only what matters today.' },
+  { icon: HeartPulse, label: 'My Health', text: 'Results, records and trends.' },
+  { icon: Sparkles, label: 'AI Companion', text: 'Plain-language answers.' },
+  { icon: ClipboardCheck, label: 'Care', text: 'Medicines, vaccines and visits.' },
+  { icon: Users, label: 'Family', text: 'Private profiles for everyone.' },
+]
+
 export function AuthScreen() {
-  const { backend } = useApp()
+  const { backend, enterDemo } = useApp()
   const cloud = backend.mode === 'cloud'
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [name, setName] = useState('')
@@ -13,8 +21,21 @@ export function AuthScreen() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [demoBusy, setDemoBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  const startDemo = async () => {
+    setDemoBusy(true)
+    setError('')
+    try {
+      await enterDemo()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open the sample view. Please try again.')
+    } finally {
+      setDemoBusy(false)
+    }
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -66,18 +87,17 @@ export function AuthScreen() {
             One calm place for your results, records, medicines and vaccinations, for you and the people you care for.
           </p>
           <ul className="mt-8 space-y-3.5 text-[0.88rem] text-brand-50">
-            <li className="flex items-center gap-3">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-white/10"><Users size={16} aria-hidden="true" /></span>
-              Separate, private profiles for your whole family
-            </li>
-            <li className="flex items-center gap-3">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-white/10"><Sparkles size={16} aria-hidden="true" /></span>
-              Medical reports explained in plain language
-            </li>
-            <li className="flex items-center gap-3">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-white/10"><ShieldCheck size={16} aria-hidden="true" /></span>
-              Works offline. Your records stay yours.
-            </li>
+            {PREVIEW.map(({ icon: Icon, label, text }) => (
+              <li key={label} className="flex items-center gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10">
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="font-semibold text-white">{label}</span>
+                  <span className="block text-[0.78rem] text-brand-100">{text}</span>
+                </span>
+              </li>
+            ))}
           </ul>
         </div>
         <p className="relative text-[0.7rem] leading-relaxed text-brand-200">
@@ -182,6 +202,48 @@ export function AuthScreen() {
               Add Supabase keys to <code className="rounded bg-brand-50 px-1">.env.local</code> to turn on cloud accounts and sync.
             </p>
           )}
+
+          <div className="mt-6 md:hidden">
+            <p className="mb-2 text-[0.72rem] font-semibold uppercase tracking-wide text-muted">Inside Metavallo</p>
+            <div className="flex flex-wrap gap-2">
+              {PREVIEW.map(({ icon: Icon, label }) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-[0.76rem] font-medium text-ink"
+                >
+                  <Icon size={14} className="text-brand-600" aria-hidden="true" /> {label}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-6 rounded-2xl border border-line bg-white/70 p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+                <Sparkles size={18} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-[0.92rem] font-semibold text-ink">Just looking around?</h3>
+                <p className="mt-0.5 text-[0.8rem] leading-relaxed text-muted">
+                  Explore a fictional family with records, medicines and vaccinations. No account or email needed.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              full
+              className="mt-3"
+              loading={demoBusy}
+              onClick={startDemo}
+              icon={!demoBusy ? <Sparkles size={16} /> : undefined}
+            >
+              Explore with sample data
+            </Button>
+            <p className="mt-2 flex items-center justify-center gap-1.5 text-[0.7rem] text-muted">
+              <ShieldCheck size={12} aria-hidden="true" /> Demo data stays on this device.
+            </p>
+          </div>
 
           <p className="mt-8 border-t border-line pt-4 text-[0.7rem] leading-relaxed text-muted">
             By continuing you understand that Metavallo provides health information, not medical advice, diagnosis or

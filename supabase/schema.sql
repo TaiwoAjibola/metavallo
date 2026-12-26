@@ -205,10 +205,25 @@ as $$
   );
 $$;
 
+create or replace function public.is_profile_owner(profile_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.health_profiles hp
+    where hp.id = profile_id and hp.owner_id = auth.uid()
+  );
+$$;
+
 revoke all on function public.can_access_profile(uuid) from public, anon;
 revoke all on function public.can_edit_profile(uuid) from public, anon;
+revoke all on function public.is_profile_owner(uuid) from public, anon;
 grant execute on function public.can_access_profile(uuid) to authenticated;
 grant execute on function public.can_edit_profile(uuid) to authenticated;
+grant execute on function public.is_profile_owner(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 4. Row-level security
@@ -230,14 +245,7 @@ alter table public.caregivers enable row level security;
 drop policy if exists "profiles: read own or shared" on public.health_profiles;
 create policy "profiles: read own or shared"
   on public.health_profiles for select to authenticated
-  using (
-    owner_id = auth.uid()
-    or exists (
-      select 1 from public.caregivers c
-      where c.health_profile_id = health_profiles.id
-        and lower(c.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
-    )
-  );
+  using (public.can_access_profile(id));
 
 drop policy if exists "profiles: owner creates" on public.health_profiles;
 create policy "profiles: owner creates"
@@ -262,20 +270,19 @@ create policy "caregivers: read"
   using (public.can_access_profile(health_profile_id));
 
 drop policy if exists "caregivers: owner manages" on public.caregivers;
-create policy "caregivers: owner manages"
-  on public.caregivers for all to authenticated
-  using (
-    exists (
-      select 1 from public.health_profiles hp
-      where hp.id = health_profile_id and hp.owner_id = auth.uid()
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.health_profiles hp
-      where hp.id = health_profile_id and hp.owner_id = auth.uid()
-    )
-  );
+drop policy if exists "caregivers: owner inserts" on public.caregivers;
+drop policy if exists "caregivers: owner updates" on public.caregivers;
+drop policy if exists "caregivers: owner deletes" on public.caregivers;
+create policy "caregivers: owner inserts"
+  on public.caregivers for insert to authenticated
+  with check (public.is_profile_owner(health_profile_id));
+create policy "caregivers: owner updates"
+  on public.caregivers for update to authenticated
+  using (public.is_profile_owner(health_profile_id))
+  with check (public.is_profile_owner(health_profile_id));
+create policy "caregivers: owner deletes"
+  on public.caregivers for delete to authenticated
+  using (public.is_profile_owner(health_profile_id));
 
 -- Every health table follows the same rule: read with consent, write with
 -- caregiver (or owner) rights. Written out explicitly (no DO block) so SQL

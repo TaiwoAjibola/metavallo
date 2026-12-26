@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, HeartPulse, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, HeartPulse, ShieldCheck, Sparkles, Users } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Logo, LogoMark } from '../../components/Logo'
 import { Button, Field, Input } from '../../components/ui'
@@ -11,6 +11,7 @@ export function AuthScreen() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -127,16 +128,28 @@ export function AuthScreen() {
                   />
                 </Field>
                 <Field label="Password" htmlFor="auth-password" hint={mode === 'signup' ? 'At least 8 characters.' : undefined}>
-                  <Input
-                    id="auth-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    minLength={8}
-                    required
-                  />
+                  <div className="relative">
+                    <Input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      className="pr-12"
+                      minLength={8}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((shown) => !shown)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className="absolute right-1 top-1/2 inline-flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl text-muted transition-colors hover:text-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    >
+                      {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                    </button>
+                  </div>
                 </Field>
               </>
             )}
@@ -155,6 +168,7 @@ export function AuthScreen() {
               <button
                 onClick={() => {
                   setMode(mode === 'signup' ? 'signin' : 'signup')
+                  setShowPassword(false)
                   setError('')
                   setNotice('')
                 }}

@@ -292,7 +292,10 @@ const supabaseBackend: Backend = {
       const { data, error } = await supabase!.auth.signUp({
         email,
         password,
-        options: { data: { full_name: name.trim() } },
+        options: {
+          data: { full_name: name.trim() },
+          emailRedirectTo: `${window.location.origin}/auth`,
+        },
       })
       if (error) throw new Error(error.message)
       if (!data.session) {

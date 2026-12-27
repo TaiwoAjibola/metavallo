@@ -245,7 +245,10 @@ alter table public.caregivers enable row level security;
 drop policy if exists "profiles: read own or shared" on public.health_profiles;
 create policy "profiles: read own or shared"
   on public.health_profiles for select to authenticated
-  using (public.can_access_profile(id));
+  using (
+    owner_id = auth.uid()
+    or public.can_access_profile(id)
+  );
 
 drop policy if exists "profiles: owner creates" on public.health_profiles;
 create policy "profiles: owner creates"

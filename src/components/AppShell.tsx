@@ -70,7 +70,7 @@ export function AppShell() {
 
       {/* Desktop sidebar */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-white/80 px-5 py-6 backdrop-blur md:flex">
-        <Link to="/" aria-label="Metavallo home" className="w-fit">
+        <Link to="/home" aria-label="Metavallo home" className="w-fit">
           <Logo />
         </Link>
 
@@ -134,7 +134,7 @@ export function AppShell() {
 
       {/* Mobile header */}
       <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur md:hidden">
-        <Link to="/" aria-label="Metavallo home">
+        <Link to="/home" aria-label="Metavallo home">
           <Logo size={28} />
         </Link>
         <ProfileSwitcher />

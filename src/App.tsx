@@ -3,6 +3,7 @@ import { useApp } from './context/AppContext'
 import { AppShell } from './components/AppShell'
 import { Logo } from './components/Logo'
 import { Spinner } from './components/ui'
+import { LandingPage } from './features/landing/LandingPage'
 import { AuthScreen } from './features/auth/AuthScreen'
 import { OnboardingScreen } from './features/onboarding/OnboardingScreen'
 import { HomeScreen } from './features/home/HomeScreen'
@@ -41,8 +42,14 @@ function OnboardingGuard() {
   if (!ready) return <Splash />
   if (!session) return <Navigate to="/auth" replace />
   if (loading && profiles.length === 0) return <Splash />
-  if (profiles.length > 0) return <Navigate to="/" replace />
+  if (profiles.length > 0) return <Navigate to="/home" replace />
   return <OnboardingScreen />
+}
+
+function RootRoute() {
+  const { session, ready } = useApp()
+  if (!ready) return <Splash />
+  return session ? <Navigate to="/home" replace /> : <LandingPage />
 }
 
 function NotFound() {
@@ -64,11 +71,12 @@ export default function App() {
   const { session } = useApp()
   return (
     <Routes>
-      <Route path="/auth" element={session ? <Navigate to="/" replace /> : <AuthScreen />} />
+      <Route path="/" element={<RootRoute />} />
+      <Route path="/auth" element={session ? <Navigate to="/home" replace /> : <AuthScreen />} />
       <Route path="/onboarding" element={<OnboardingGuard />} />
       <Route element={<SessionGate />}>
         <Route element={<AppShell />}>
-          <Route path="/" element={<HomeScreen />} />
+          <Route path="/home" element={<HomeScreen />} />
           <Route path="/health" element={<HealthScreen />} />
           <Route path="/health/compare" element={<CompareScreen />} />
           <Route path="/health/trends" element={<TrendsScreen />} />
